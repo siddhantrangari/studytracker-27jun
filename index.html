@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyTrack | Competitive Exam Study Tracker</title>
+  <!-- Google Fonts Outfit & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Razorpay Checkout SDK -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- Styling -->
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+  <!-- Root App Grid -->
+  <div class="app-container">
+
+    <!-- Header / Navbar -->
+    <header class="app-header">
+      <div class="header-logo">
+        <span class="logo-icon">⚡</span>
+        <span class="logo-text">StudyTrack</span>
+      </div>
+
+      <!-- Settings / Mode Scopes -->
+      <div class="header-controls">
+        <div class="control-group">
+          <label for="exam-select" class="sr-only">Exam Selection</label>
+          <select id="exam-select" class="nav-select">
+            <option value="UPSC">UPSC Civil Services</option>
+            <option value="JEE">JEE (Mains & Advanced)</option>
+            <option value="NEET">NEET (Medical)</option>
+            <option value="Custom">Custom Subjects</option>
+          </select>
+        </div>
+
+        <!-- Streak Fire Counter -->
+        <div class="streak-badge" id="streak-trigger" title="Click to see streak details">
+          <span class="streak-emoji">🔥</span>
+          <span class="streak-value" id="streak-count">0</span>
+          <span class="streak-text">Days</span>
+        </div>
+
+        <!-- Subscription Tier Switcher -->
+        <button type="button" class="tier-badge free-tier" id="tier-toggle-btn">
+          Free Tier <span class="upgrade-hint">(Upgrade)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="dashboard-grid">
+
+      <!-- Left Column: Timer & Subject Controls -->
+      <section class="left-column flex-column">
+
+        <!-- Focus Timer Card -->
+        <div class="dashboard-card timer-card">
+          <div class="timer-card-header">
+            <h2>Study Timer</h2>
+            <div class="timer-mode-tabs">
+              <button type="button" class="tab-btn active" id="mode-stopwatch">Stopwatch</button>
+              <button type="button" class="tab-btn" id="mode-pomodoro">Pomodoro</button>
+            </div>
+          </div>
+
+          <!-- Active Subject Indicator -->
+          <div class="active-subject-display">
+            <span class="dot-indicator" id="active-subject-color" style="background-color: var(--color-accent-purple);"></span>
+            <span id="active-subject-name">Select a subject below</span>
+          </div>
+
+          <!-- Circular SVG Progress Timer -->
+          <div class="timer-display-container">
+            <svg class="progress-ring" width="220" height="220">
+              <circle class="progress-ring-track" stroke="var(--bg-card-border)" stroke-width="12" fill="transparent" r="95" cx="110" cy="110" />
+              <circle class="progress-ring-fill" id="timer-progress-fill" stroke="var(--color-primary)" stroke-width="12" fill="transparent" r="95" cx="110" cy="110" stroke-linecap="round" />
+            </svg>
+            <div class="timer-text-overlay">
+              <div class="time" id="timer-text">00:00:00</div>
+              <div class="timer-subtext" id="timer-status">Idle</div>
+            </div>
+          </div>
+
+          <!-- Pomodoro Customization Controls (Hidden in Stopwatch mode) -->
+          <div class="pomodoro-duration-picker hidden" id="pomo-controls">
+            <button type="button" class="dur-btn active" data-minutes="25">25m</button>
+            <button type="button" class="dur-btn" data-minutes="45">45m</button>
+            <button type="button" class="dur-btn" data-minutes="60">60m</button>
+            <button type="button" class="dur-btn" id="custom-duration-btn">Custom</button>
+          </div>
+
+          <!-- Timer Buttons -->
+          <div class="timer-action-buttons">
+            <button type="button" class="btn btn-primary" id="btn-timer-start">Start</button>
+            <button type="button" class="btn btn-secondary" id="btn-timer-pause" disabled>Pause</button>
+            <button type="button" class="btn btn-danger" id="btn-timer-log" disabled>Log Session</button>
+          </div>
+
+          <!-- Full-screen Distraction Free Button -->
+          <button type="button" class="btn btn-tertiary" id="btn-fullscreen-focus">
+            📳 Enter Distraction-Free Focus
+          </button>
+        </div>
+
+        <!-- Subjects Manager Card -->
+        <div class="dashboard-card subjects-card">
+          <div class="card-title-group">
+            <h2>Subjects</h2>
+            <span class="badge" id="subject-count-badge">0/2 Subjects</span>
+          </div>
+          
+          <ul class="subject-list" id="subject-list-container">
+            <!-- Dynamically populated subjects -->
+          </ul>
+
+          <!-- Add Subject Form -->
+          <form id="add-subject-form" class="add-subject-form">
+            <div class="input-color-group">
+              <label for="new-subject-name" class="sr-only">Subject Name</label>
+              <input type="text" id="new-subject-name" placeholder="Add subject (e.g., Polity, Physics)..." required>
+              <label for="new-subject-color" class="sr-only">Choose Color</label>
+              <input type="color" id="new-subject-color" value="#8b5cf6" title="Choose color">
+            </div>
+            <button type="submit" class="btn btn-add" id="btn-add-subject">Add Subject</button>
+          </form>
+        </div>
+
+      </section>
+
+      <!-- Right Column: Analytics, Consistency & Social sharing -->
+      <section class="right-column flex-column">
+
+        <!-- Streak Goal & Consistency Status -->
+        <div class="dashboard-card metrics-summary-card">
+          <div class="goal-header">
+            <h3>Today's Study Goal</h3>
+            <span class="goal-numbers" id="goal-progress-text">0.0h / 4.0h</span>
+          </div>
+          <div class="progress-bar-container">
+            <div class="progress-bar-fill" id="goal-progress-bar" style="width: 0%;"></div>
+          </div>
+          <div class="streak-grid-container">
+            <h4>Last 7 Days Consistency</h4>
+            <div class="weekly-streak-grid" id="weekly-streak-grid-elements">
+              <!-- Weekly grid generated dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Analytics Dashboard Card -->
+        <div class="dashboard-card analytics-card">
+          <h2>Weekly Analysis</h2>
+          
+          <div class="analytics-tabs">
+            <div class="analytics-stat">
+              <span class="stat-label">Total Time This Week</span>
+              <span class="stat-value" id="weekly-total-time">0h 0m</span>
+            </div>
+            <div class="analytics-stat">
+              <span class="stat-label">Daily Average</span>
+              <span class="stat-value" id="weekly-avg-time">0h 0m</span>
+            </div>
+          </div>
+
+          <div class="charts-layout">
+            <div class="chart-container">
+              <h3>Subject Split</h3>
+              <canvas id="donut-chart" width="200" height="200"></canvas>
+              <div class="chart-legend" id="donut-legend"></div>
+            </div>
+            <div class="chart-container">
+              <h3>7-Day Hours Trend</h3>
+              <canvas id="bar-chart" width="220" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reels Generator & Reports -->
+        <div class="dashboard-card share-card">
+          <h2>SaaS Growth & Shares</h2>
+          <p class="share-desc">Build your digital presence! Export your stats to share on your study community channels or Instagram Reels.</p>
+          
+          <div class="share-button-group">
+            <button type="button" class="btn btn-share" id="btn-generate-reel">
+              📸 Generate Instagram Reel/Story Card
+            </button>
+            <button type="button" class="btn btn-report" id="btn-download-report">
+              📄 Download Weekly Pro Report (Pro)
+            </button>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>© 2026 StudyTrack SaaS. Securely backed up to Supabase Cloud.</p>
+    </footer>
+
+  </div>
+
+  <!-- NATIVE MODAL DIALOGS -->
+
+  <!-- 1. SaaS Upgrade Modal -->
+  <dialog id="upgrade-modal" class="premium-dialog">
+    <div class="dialog-content">
+      <span class="premium-icon">✨</span>
+      <h2>Unlock StudyTrack Pro</h2>
+      <p class="premium-price">Only <strong>₹99/month</strong></p>
+      <p class="dialog-desc">You've hit the Free tier limit of 2 subjects. Upgrade to Pro to unlock unlimited exam subjects, deeper insights, and professional weekly PDF reports!</p>
+      
+      <ul class="premium-features">
+        <li>📚 Unlimited Subjects & Exam Tracks</li>
+        <li>📊 Weekly Report generation and PDF downloads</li>
+        <li>💾 Cloud Backup to Supabase Storage</li>
+        <li>🔥 Advanced Streak tracking & detailed history</li>
+      </ul>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btn-close-upgrade">Keep it Free</button>
+        <button type="button" class="btn btn-primary btn-sparkle" id="btn-go-checkout">Upgrade Now (₹99)</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 2. Simulation Checkout Modal -->
+  <dialog id="checkout-modal" class="premium-dialog">
+    <div class="dialog-content">
+      <h2>Complete Subscription</h2>
+      <p class="dialog-desc">Simulate subscription payment of ₹99/month for StudyTrack Pro.</p>
+      
+      <form id="checkout-form" class="checkout-form">
+        <div class="form-group">
+          <label for="card-name">Cardholder Name</label>
+          <input type="text" id="card-name" value="Siddhant Rangari" required>
+        </div>
+        <div class="form-group">
+          <label for="card-num">Card Number</label>
+          <input type="text" id="card-num" value="4111 2222 3333 4444" placeholder="4111 2222 3333 4444" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="card-expiry">Expiry</label>
+            <input type="text" id="card-expiry" value="12/29" placeholder="MM/YY" required>
+          </div>
+          <div class="form-group">
+            <label for="card-cvv">CVV</label>
+            <input type="password" id="card-cvv" value="123" placeholder="123" required>
+          </div>
+        </div>
+        
+        <div class="checkout-total">
+          <span>Amount due now:</span>
+          <strong>₹99.00</strong>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-checkout">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-pay-now">Pay & Subscribe</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- 3. Distraction-Free Immersive Focus Overlay (Dialog modal) -->
+  <dialog id="focus-dialog" class="focus-overlay-dialog">
+    <div class="focus-overlay-content">
+      <div class="focus-header">
+        <div class="focus-subject-badge" id="focus-subject-display">Physics</div>
+        <button type="button" class="btn-close-focus" id="btn-exit-focus" title="Exit Focus Mode">×</button>
+      </div>
+
+      <div class="focus-timer-display">
+        <div class="focus-timer-text" id="focus-timer-text">00:00:00</div>
+        <div class="focus-encouragement" id="focus-quote">Stay focused. Study now, shine later.</div>
+      </div>
+
+      <div class="focus-actions">
+        <button type="button" class="btn btn-primary focus-btn" id="btn-focus-pause">Pause</button>
+        <button type="button" class="btn btn-danger focus-btn" id="btn-focus-log">Log Session</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 4. Story/Reel Canvas Download Preview Modal -->
+  <dialog id="reel-modal" class="premium-dialog reel-preview-dialog">
+    <div class="dialog-content">
+      <h2>Your Shareable Reel Card</h2>
+      <p class="dialog-desc">Download this beautiful story-sized image (9:16) to share on Instagram Reels, WhatsApp Status, or Telegram groups!</p>
+      
+      <div class="reel-preview-container">
+        <!-- Renders a preview of what will download -->
+        <canvas id="reel-canvas" width="360" height="640"></canvas>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btn-close-reel">Close</button>
+        <a href="#" class="btn btn-primary" id="btn-download-reel-img" download="studytrack-day-summary.png">📥 Download PNG</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Notification Toast -->
+  <div class="toast-notification" id="toast-notify" role="alert" aria-live="assertive">
+    <span id="toast-message">Logged study session successfully!</span>
+  </div>
+
+  <!-- Loading State Loader -->
+  <div class="loading-overlay" id="loading-spinner">
+    <div class="spinner"></div>
+    <p>Syncing data with Supabase...</p>
+  </div>
+
+  <!-- Script initialization -->
+  <script src="app.js"></script>
+</body>
+</html>
